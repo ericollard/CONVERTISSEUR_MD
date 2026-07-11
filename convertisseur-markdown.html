@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fonderie Markdown</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,900&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<style>
+  :root{
+    --encre:#12100E;
+    --papier:#EDE7DC;
+    --plomb:#5C6672;
+    --cuivre:#B07A3C;
+    --vert-epreuve:#2F6B4F;
+    --rouge-correction:#B3402F;
+    --trait:rgba(18,16,14,.14);
+    --rayon:2px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--papier);
+    color:var(--encre);
+    font-family:'Inter',system-ui,sans-serif;
+    font-size:15px;
+    line-height:1.55;
+    min-height:100vh;
+    background-image:
+      repeating-linear-gradient(90deg, rgba(18,16,14,.028) 0 1px, transparent 1px 44px),
+      repeating-linear-gradient(0deg, rgba(18,16,14,.028) 0 1px, transparent 1px 44px);
+  }
+  .cadre{max-width:1180px;margin:0 auto;padding:0 28px 90px}
+
+  /* ---------- Bandeau ---------- */
+  header{
+    padding:44px 0 30px;
+    border-bottom:2px solid var(--encre);
+    margin-bottom:0;
+  }
+  .surtitre{
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px;letter-spacing:.22em;text-transform:uppercase;
+    color:var(--plomb);margin-bottom:14px;
+  }
+  h1{
+    font-family:'Fraunces',serif;
+    font-weight:900;
+    font-size:clamp(42px,7vw,86px);
+    line-height:.92;
+    letter-spacing:-.02em;
+  }
+  h1 em{
+    font-style:italic;font-weight:400;color:var(--cuivre);
+  }
+  .accroche{
+    margin-top:18px;max-width:60ch;color:var(--plomb);font-size:16px;
+  }
+  .rappel{
+    margin-top:22px;
+    display:inline-flex;gap:10px;align-items:flex-start;
+    border-left:3px solid var(--cuivre);
+    padding:9px 14px;
+    background:rgba(176,122,60,.07);
+    font-size:13.5px;max-width:66ch;
+  }
+  .rappel b{font-weight:600}
+
+  /* ---------- Etapes ---------- */
+  .etape{
+    border-bottom:1px solid var(--trait);
+    padding:30px 0;
+    display:grid;
+    grid-template-columns:64px 1fr;
+    gap:24px;
+  }
+  .num{
+    font-family:'JetBrains Mono',monospace;
+    font-size:12px;font-weight:700;letter-spacing:.1em;
+    color:var(--plomb);
+    padding-top:5px;
+    border-top:2px solid var(--encre);
+  }
+  .etape.inactive{opacity:.42;pointer-events:none}
+  .etape h2{
+    font-family:'Fraunces',serif;font-weight:600;font-size:23px;letter-spacing:-.01em;margin-bottom:5px;
+  }
+  .etape .aide{color:var(--plomb);font-size:13.5px;margin-bottom:18px;max-width:64ch}
+
+  /* ---------- Boutons ---------- */
+  button{
+    font-family:'Inter',sans-serif;font-size:14px;font-weight:600;
+    border:1.5px solid var(--encre);
+    background:var(--encre);color:var(--papier);
+    padding:11px 20px;border-radius:var(--rayon);
+    cursor:pointer;transition:transform .12s ease, box-shadow .12s ease, background .12s;
+  }
+  button:hover:not(:disabled){transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--cuivre)}
+  button:active:not(:disabled){transform:translate(0,0);box-shadow:none}
+  button:focus-visible{outline:2px solid var(--cuivre);outline-offset:3px}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  button.creux{background:transparent;color:var(--encre)}
+  button.creux:hover:not(:disabled){background:rgba(18,16,14,.05)}
+  .actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+
+  /* ---------- Zone de depot ---------- */
+  .depot{
+    border:1.5px dashed var(--plomb);
+    border-radius:var(--rayon);
+    padding:16px 18px;
+    font-size:13.5px;color:var(--plomb);
+    text-align:center;cursor:pointer;
+    transition:border-color .15s, background .15s, color .15s;
+    flex:1;min-width:260px;
+  }
+  .depot:hover,.depot.survol{border-color:var(--cuivre);background:rgba(176,122,60,.08);color:var(--encre)}
+
+  .dossier-choisi{
+    margin-top:16px;font-family:'JetBrains Mono',monospace;font-size:12.5px;
+    display:flex;gap:9px;align-items:center;color:var(--vert-epreuve);
+  }
+  .puce{width:7px;height:7px;border-radius:50%;background:var(--vert-epreuve);flex:none}
+
+  /* ---------- Liste des fichiers ---------- */
+  .fichiers{border-top:1px solid var(--trait);margin-top:4px}
+  .ligne{
+    display:grid;grid-template-columns:26px 1fr auto auto;
+    gap:14px;align-items:center;
+    padding:11px 4px;
+    border-bottom:1px solid var(--trait);
+  }
+  .ligne:hover{background:rgba(18,16,14,.03)}
+  .ligne input[type=checkbox]{
+    width:16px;height:16px;accent-color:var(--encre);cursor:pointer;
+  }
+  .nom{
+    font-family:'JetBrains Mono',monospace;font-size:13px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .type{
+    font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;
+    letter-spacing:.1em;padding:3px 7px;border-radius:var(--rayon);
+  }
+  .type.docx{background:rgba(92,102,114,.16);color:var(--plomb)}
+  .type.pptx{background:rgba(176,122,60,.18);color:var(--cuivre)}
+  .etat{font-family:'JetBrains Mono',monospace;font-size:11.5px;min-width:132px;text-align:right;color:var(--plomb)}
+  .etat.ok{color:var(--vert-epreuve)}
+  .etat.ko{color:var(--rouge-correction)}
+  .etat.encours{color:var(--cuivre)}
+  .barre-outils{
+    display:flex;gap:16px;align-items:center;flex-wrap:wrap;
+    font-size:13px;color:var(--plomb);margin-bottom:6px;
+  }
+  .lien{
+    background:none;border:none;padding:0;font-size:13px;font-weight:500;
+    color:var(--encre);text-decoration:underline;text-underline-offset:3px;cursor:pointer;
+  }
+  .lien:hover{color:var(--cuivre);transform:none;box-shadow:none}
+
+  /* ---------- Options ---------- */
+  .options{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+  .option{
+    display:flex;gap:11px;align-items:flex-start;
+    border:1px solid var(--trait);border-radius:var(--rayon);
+    padding:13px 14px;cursor:pointer;transition:border-color .15s,background .15s;
+  }
+  .option:hover{border-color:var(--plomb);background:rgba(18,16,14,.02)}
+  .option input{width:16px;height:16px;accent-color:var(--encre);margin-top:2px;flex:none;cursor:pointer}
+  .option strong{display:block;font-weight:600;font-size:13.5px}
+  .option span{display:block;font-size:12px;color:var(--plomb);margin-top:2px}
+
+  /* ---------- Progression ---------- */
+  .jauge{height:5px;background:rgba(18,16,14,.1);border-radius:99px;overflow:hidden;margin:18px 0 10px}
+  .jauge>div{height:100%;width:0;background:var(--vert-epreuve);transition:width .25s ease}
+  .journal{
+    font-family:'JetBrains Mono',monospace;font-size:12px;line-height:1.7;
+    background:var(--encre);color:#CFC9BE;
+    border-radius:var(--rayon);padding:14px 16px;
+    max-height:230px;overflow-y:auto;white-space:pre-wrap;
+  }
+  .journal .j-ok{color:#7FBF9A}
+  .journal .j-ko{color:#E08977}
+  .journal .j-info{color:#C79A62}
+
+  /* ---------- Apercu ---------- */
+  .apercu{
+    display:grid;grid-template-columns:230px 1fr;gap:0;
+    border:1px solid var(--encre);border-radius:var(--rayon);overflow:hidden;
+  }
+  .apercu-liste{border-right:1px solid var(--encre);max-height:400px;overflow-y:auto;background:rgba(18,16,14,.03)}
+  .apercu-liste button{
+    display:block;width:100%;text-align:left;background:none;color:var(--encre);
+    border:none;border-bottom:1px solid var(--trait);border-radius:0;
+    font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:400;
+    padding:10px 13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .apercu-liste button:hover{background:rgba(18,16,14,.06);transform:none;box-shadow:none}
+  .apercu-liste button.actif{background:var(--encre);color:var(--papier);font-weight:500}
+  .apercu-texte{
+    font-family:'JetBrains Mono',monospace;font-size:12.5px;line-height:1.75;
+    padding:18px 20px;max-height:400px;overflow:auto;white-space:pre-wrap;background:#F6F2EA;
+  }
+  .vide{padding:26px;color:var(--plomb);font-size:13.5px;text-align:center}
+
+  .bilan{
+    margin-top:20px;padding:16px 18px;
+    border:1.5px solid var(--vert-epreuve);border-radius:var(--rayon);
+    background:rgba(47,107,79,.07);
+    font-size:14px;display:none;
+  }
+  .bilan.montre{display:block}
+  .bilan strong{font-family:'Fraunces',serif;font-size:17px;display:block;margin-bottom:4px}
+  .cache{display:none}
+  footer{
+    margin-top:44px;padding-top:20px;border-top:1px solid var(--trait);
+    font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--plomb);
+    display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
+  }
+  @media (max-width:720px){
+    .etape{grid-template-columns:1fr;gap:10px}
+    .num{border-top:none;padding-top:0}
+    .apercu{grid-template-columns:1fr}
+    .apercu-liste{border-right:none;border-bottom:1px solid var(--encre);max-height:150px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{transition:none!important;animation:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="cadre">
+
+  <header>
+    <div class="surtitre">Word et PowerPoint vers Markdown</div>
+    <h1>Fonderie<br><em>Markdown</em></h1>
+    <p class="accroche">Choisissez un dossier, l'application repere les fichiers .docx et .pptx qu'il contient et depose les .md convertis dans un sous dossier <code>output</code>. Tout se passe dans votre navigateur : aucun fichier n'est envoye ailleurs.</p>
+    <div class="rappel">
+      <span>&#9888;</span>
+      <span><b>Chrome ou Edge requis</b> pour ecrire directement dans le dossier. Dans les autres navigateurs, la conversion fonctionne mais les .md sont telecharges un par un.</span>
+    </div>
+  </header>
+
+  <!-- 1 -->
+  <section class="etape" id="etape1">
+    <div class="num">01</div>
+    <div>
+      <h2>Choisir la source</h2>
+      <p class="aide">Un dossier complet pour la conversion par lot, ou quelques fichiers deposes a la main.</p>
+      <div class="actions">
+        <button id="btnDossier">Choisir un dossier</button>
+        <div class="depot" id="zoneDepot">Deposer des fichiers ici, ou cliquer pour les selectionner</div>
+        <input type="file" id="champFichiers" class="cache" multiple accept=".docx,.pptx">
+      </div>
+      <div class="dossier-choisi cache" id="infoSource"><span class="puce"></span><span id="txtSource"></span></div>
+    </div>
+  </section>
+
+  <!-- 2 -->
+  <section class="etape inactive" id="etape2">
+    <div class="num">02</div>
+    <div>
+      <h2>Verifier la selection</h2>
+      <p class="aide">Decochez ce que vous ne voulez pas convertir.</p>
+      <div class="barre-outils">
+        <span id="compteur">Aucun fichier</span>
+        <button class="lien" id="btnTout">Tout cocher</button>
+        <button class="lien" id="btnRien">Tout decocher</button>
+      </div>
+      <div class="fichiers" id="listeFichiers"></div>
+    </div>
+  </section>
+
+  <!-- 3 -->
+  <section class="etape inactive" id="etape3">
+    <div class="num">03</div>
+    <div>
+      <h2>Reglages de conversion</h2>
+      <p class="aide">Ces options s'appliquent a tous les fichiers du lot.</p>
+      <div class="options">
+        <label class="option"><input type="checkbox" id="optImages" checked><span><strong>Extraire les images</strong><span>Enregistrees dans output/images et referencees dans le .md</span></span></label>
+        <label class="option"><input type="checkbox" id="optNotes" checked><span><strong>Inclure les notes du presentateur</strong><span>PowerPoint uniquement, en bloc de citation</span></span></label>
+        <label class="option"><input type="checkbox" id="optYaml"><span><strong>Ajouter un en tete YAML</strong><span>Titre, fichier source, date de conversion</span></span></label>
+        <label class="option"><input type="checkbox" id="optTitreDiapo" checked><span><strong>Numeroter les diapositives</strong><span>Ajoute le numero devant le titre de chaque diapositive</span></span></label>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 -->
+  <section class="etape inactive" id="etape4">
+    <div class="num">04</div>
+    <div>
+      <h2>Convertir</h2>
+      <p class="aide">Les fichiers .md sont ecrits dans le sous dossier output du repertoire source.</p>
+      <div class="actions">
+        <button id="btnConvertir">Lancer la conversion</button>
+        <button class="creux" id="btnZip" disabled>Telecharger un zip</button>
+      </div>
+      <div class="jauge"><div id="jauge"></div></div>
+      <div class="journal" id="journal">En attente.</div>
+      <div class="bilan" id="bilan"></div>
+    </div>
+  </section>
+
+  <!-- 5 -->
+  <section class="etape inactive" id="etape5">
+    <div class="num">05</div>
+    <div>
+      <h2>Relire le resultat</h2>
+      <p class="aide">Le Markdown produit, fichier par fichier.</p>
+      <div class="apercu">
+        <div class="apercu-liste" id="apercuListe"></div>
+        <div class="apercu-texte" id="apercuTexte"><span class="vide">Rien a afficher pour l'instant.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Fonderie Markdown &#183; conversion locale, hors ligne</span>
+    <span>DOCX &#183; PPTX &#8594; MD</span>
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var etat = {
+    dossier: null,       // FileSystemDirectoryHandle
+    fichiers: [],        // { nom, type, file, handle, choisi, statut, md, images:[] }
+    resultats: []
+  };
+
+  var $ = function(id){ return document.getElementById(id); };
+  var apiDossier = typeof window.showDirectoryPicker === "function";
+
+  /* ================= Journal ================= */
+  function log(msg, classe){
+    var j = $("journal");
+    if(j.textContent === "En attente."){ j.textContent = ""; }
+    var s = document.createElement("span");
+    if(classe){ s.className = "j-" + classe; }
+    s.textContent = msg + "\n";
+    j.appendChild(s);
+    j.scrollTop = j.scrollHeight;
+  }
+
+  function activerEtape(id, actif){
+    $(id).classList.toggle("inactive", !actif);
+  }
+
+  /* ================= Selection ================= */
+  $("btnDossier").addEventListener("click", async function(){
+    if(!apiDossier){
+      log("Ce navigateur ne permet pas de choisir un dossier. Utilisez le depot de fichiers.", "ko");
+      $("champFichiers").click();
+      return;
+    }
+    try{
+      var dir = await window.showDirectoryPicker({ mode: "readwrite" });
+      etat.dossier = dir;
+      var trouves = [];
+      for await (var entree of dir.values()){
+        if(entree.kind !== "file") continue;
+        var n = entree.name.toLowerCase();
+        if(n.endsWith(".docx") && !entree.name.startsWith("~$")){
+          trouves.push({ nom: entree.name, type: "docx", handle: entree });
+        } else if(n.endsWith(".pptx") && !entree.name.startsWith("~$")){
+          trouves.push({ nom: entree.name, type: "pptx", handle: entree });
+        }
+      }
+      trouves.sort(function(a,b){ return a.nom.localeCompare(b.nom, "fr"); });
+      chargerListe(trouves, "Dossier : " + dir.name + " (sortie dans " + dir.name + "/output)");
+    }catch(e){
+      if(e && e.name === "AbortError") return;
+      log("Impossible d'ouvrir le dossier : " + e.message, "ko");
+    }
+  });
+
+  $("zoneDepot").addEventListener("click", function(){ $("champFichiers").click(); });
+
+  $("champFichiers").addEventListener("change", function(e){
+    depuisFichiers(Array.prototype.slice.call(e.target.files));
+  });
+
+  ["dragenter","dragover"].forEach(function(ev){
+    $("zoneDepot").addEventListener(ev, function(e){ e.preventDefault(); this.classList.add("survol"); });
+  });
+  ["dragleave","drop"].forEach(function(ev){
+    $("zoneDepot").addEventListener(ev, function(e){ e.preventDefault(); this.classList.remove("survol"); });
+  });
+  $("zoneDepot").addEventListener("drop", function(e){
+    depuisFichiers(Array.prototype.slice.call(e.dataTransfer.files));
+  });
+
+  function depuisFichiers(liste){
+    var valides = liste.filter(function(f){
+      var n = f.name.toLowerCase();
+      return (n.endsWith(".docx") || n.endsWith(".pptx")) && !f.name.startsWith("~$");
+    }).map(function(f){
+      return { nom: f.name, type: f.name.toLowerCase().endsWith(".docx") ? "docx" : "pptx", file: f };
+    });
+    if(!valides.length){
+      log("Aucun fichier .docx ou .pptx dans ce qui a ete depose.", "ko");
+      return;
+    }
+    etat.dossier = null;
+    chargerListe(valides, valides.length + " fichier(s) deposes (les .md seront telecharges)");
+  }
+
+  function chargerListe(trouves, texteSource){
+    etat.fichiers = trouves.map(function(f){
+      f.choisi = true; f.statut = "en attente"; f.md = null; f.images = [];
+      return f;
+    });
+    etat.resultats = [];
+    $("txtSource").textContent = texteSource;
+    $("infoSource").classList.remove("cache");
+    $("btnZip").disabled = true;
+    $("bilan").classList.remove("montre");
+    $("jauge").style.width = "0";
+    $("journal").textContent = "En attente.";
+    $("apercuListe").innerHTML = "";
+    $("apercuTexte").innerHTML = '<span class="vide">Rien a afficher pour l\'instant.</span>';
+
+    if(!etat.fichiers.length){
+      log("Aucun fichier .docx ou .pptx trouve dans ce dossier.", "ko");
+      activerEtape("etape2", false); activerEtape("etape3", false); activerEtape("etape4", false);
+      return;
+    }
+    dessinerListe();
+    activerEtape("etape2", true);
+    activerEtape("etape3", true);
+    activerEtape("etape4", true);
+    activerEtape("etape5", false);
+    log(etat.fichiers.length + " fichier(s) prets a convertir.", "info");
+  }
+
+  function dessinerListe(){
+    var c = $("listeFichiers");
+    c.innerHTML = "";
+    etat.fichiers.forEach(function(f, i){
+      var l = document.createElement("div");
+      l.className = "ligne";
+      var cb = document.createElement("input");
+      cb.type = "checkbox"; cb.checked = f.choisi;
+      cb.setAttribute("aria-label", "Convertir " + f.nom);
+      cb.addEventListener("change", function(){ f.choisi = cb.checked; majCompteur(); });
+      var nom = document.createElement("div");
+      nom.className = "nom"; nom.textContent = f.nom; nom.title = f.nom;
+      var tp = document.createElement("span");
+      tp.className = "type " + f.type; tp.textContent = f.type;
+      var st = document.createElement("div");
+      st.className = "etat"; st.id = "etat-" + i; st.textContent = f.statut;
+      l.appendChild(cb); l.appendChild(nom); l.appendChild(tp); l.appendChild(st);
+      c.appendChild(l);
+    });
+    majCompteur();
+  }
+
+  function majCompteur(){
+    var n = etat.fichiers.filter(function(f){ return f.choisi; }).length;
+    $("compteur").textContent = n + " sur " + etat.fichiers.length + " selectionnes";
+    $("btnConvertir").disabled = n === 0;
+  }
+
+  $("btnTout").addEventListener("click", function(){
+    etat.fichiers.forEach(function(f){ f.choisi = true; }); dessinerListe();
+  });
+  $("btnRien").addEventListener("click", function(){
+    etat.fichiers.forEach(function(f){ f.choisi = false; }); dessinerListe();
+  });
+
+  function statut(i, txt, classe){
+    var e = $("etat-" + i);
+    if(e){ e.textContent = txt; e.className = "etat" + (classe ? " " + classe : ""); }
+  }
+
+  /* ================= Outils XML ================= */
+  function lireXml(txt){
+    return new DOMParser().parseFromString(txt, "application/xml");
+  }
+  function balises(noeud, nom){
+    return Array.prototype.slice.call(noeud.getElementsByTagNameNS("*", nom));
+  }
+  function echapper(t){
+    return t.replace(/([\\`*_{}\[\]#+|])/g, "\\$1");
+  }
+  function nettoyer(t){
+    return t.replace(/\u00a0/g, " ").replace(/[ \t]+/g, " ").trim();
+  }
+  function base(nom){
+    return nom.replace(/\.(docx|pptx)$/i, "");
+  }
+  function slug(nom){
+    return base(nom).toLowerCase()
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "document";
+  }
+
+  function enteteYaml(f, titre){
+    var d = new Date().toISOString().slice(0,10);
+    return "---\ntitre: \"" + (titre || base(f.nom)).replace(/"/g,"'") + "\"\nsource: \"" + f.nom + "\"\nconverti_le: " + d + "\n---\n\n";
+  }
+
+  /* ================= Conversion DOCX ================= */
+  async function convertirDocx(f, blob, opts){
+    var buf = await blob.arrayBuffer();
+    var images = [];
+    var compteurImg = 0;
+    var racine = slug(f.nom);
+
+    var options = {
+      styleMap: [
+        "p[style-name='Titre 1'] => h1:fresh",
+        "p[style-name='Titre 2'] => h2:fresh",
+        "p[style-name='Titre 3'] => h3:fresh",
+        "p[style-name='Titre 4'] => h4:fresh",
+        "p[style-name='Titre 5'] => h5:fresh",
+        "p[style-name='Titre 6'] => h6:fresh",
+        "p[style-name='Titre'] => h1:fresh",
+        "p[style-name='Citation'] => blockquote:fresh"
+      ]
+    };
+
+    if(opts.images){
+      options.convertImage = mammoth.images.imgElement(function(image){
+        return image.read("base64").then(function(b64){
+          compteurImg++;
+          var ext = (image.contentType || "image/png").split("/")[1].replace("jpeg","jpg").replace("x-emf","png");
+          var nomImg = racine + "-img" + compteurImg + "." + ext;
+          images.push({ nom: nomImg, b64: b64 });
+          return { src: "images/" + nomImg, alt: "Image " + compteurImg };
+        });
+      });
+    } else {
+      options.convertImage = mammoth.images.imgElement(function(){ return {}; });
+    }
+
+    var res = await mammoth.convertToMarkdown({ arrayBuffer: buf }, options);
+    var md = res.value.replace(/\n{3,}/g, "\n\n").trim();
+
+    // Extraction manuelle des images si mammoth markdown ne les a pas gerees
+    if(opts.images && images.length === 0){
+      var zip = await JSZip.loadAsync(buf);
+      var mediaKeys = Object.keys(zip.files).filter(function(k){ return /^word\/media\//i.test(k); }).sort();
+      for(var i=0;i<mediaKeys.length;i++){
+        var k = mediaKeys[i];
+        var ext2 = k.split(".").pop().toLowerCase();
+        if(["png","jpg","jpeg","gif","bmp","webp","svg"].indexOf(ext2) === -1) continue;
+        var b64b = await zip.file(k).async("base64");
+        var nomImg2 = racine + "-img" + (i+1) + "." + (ext2 === "jpeg" ? "jpg" : ext2);
+        images.push({ nom: nomImg2, b64: b64b });
+      }
+      if(images.length){
+        md += "\n\n## Images du document\n\n" + images.map(function(im, idx){
+          return "![Image " + (idx+1) + "](images/" + im.nom + ")";
+        }).join("\n\n");
+      }
+    }
+
+    var titre = null;
+    var m = md.match(/^#\s+(.+)$/m);
+    if(m){ titre = m[1]; }
+    if(opts.yaml){ md = enteteYaml(f, titre) + md; }
+
+    var avert = (res.messages || []).filter(function(x){ return x.type === "warning"; }).length;
+    return { md: md + "\n", images: images, avertissements: avert };
+  }
+
+  /* ================= Conversion PPTX ================= */
+  async function convertirPptx(f, blob, opts){
+    var buf = await blob.arrayBuffer();
+    var zip = await JSZip.loadAsync(buf);
+    var racine = slug(f.nom);
+    var images = [];
+    var imgVues = {};
+
+    var diapos = Object.keys(zip.files)
+      .filter(function(k){ return /^ppt\/slides\/slide\d+\.xml$/.test(k); })
+      .sort(function(a,b){
+        var na = parseInt(a.match(/slide(\d+)\.xml/)[1], 10);
+        var nb = parseInt(b.match(/slide(\d+)\.xml/)[1], 10);
+        return na - nb;
+      });
+
+    if(!diapos.length){ throw new Error("Aucune diapositive trouvee"); }
+
+    var blocs = [];
+    var titrePremier = null;
+
+    for(var d=0; d<diapos.length; d++){
+      var numero = d + 1;
+      var xml = await zip.file(diapos[d]).async("string");
+      var doc = lireXml(xml);
+
+      // Relations de la diapositive (images)
+      var rels = {};
+      var relPath = "ppt/slides/_rels/slide" + diapos[d].match(/slide(\d+)\.xml/)[1] + ".xml.rels";
+      if(zip.file(relPath)){
+        var relXml = await zip.file(relPath).async("string");
+        var relDoc = lireXml(relXml);
+        balises(relDoc, "Relationship").forEach(function(r){
+          rels[r.getAttribute("Id")] = r.getAttribute("Target");
+        });
+      }
+
+      var lignes = [];
+      var titreDiapo = null;
+
+      // Formes, dans l'ordre du document
+      var arbre = balises(doc, "spTree")[0];
+      if(arbre){
+        var enfants = Array.prototype.slice.call(arbre.childNodes).filter(function(n){ return n.nodeType === 1; });
+        for(var e=0; e<enfants.length; e++){
+          var forme = enfants[e];
+          var local = forme.localName;
+
+          if(local === "sp"){
+            // Est ce le titre ?
+            var ph = balises(forme, "ph")[0];
+            var estTitre = ph && /^(ctrTitle|title)$/.test(ph.getAttribute("type") || "");
+            var paras = balises(forme, "p");
+            var textes = [];
+            paras.forEach(function(p){
+              var t = balises(p, "t").map(function(x){ return x.textContent; }).join("");
+              t = nettoyer(t);
+              if(!t) return;
+              var pPr = balises(p, "pPr")[0];
+              var niveau = pPr && pPr.getAttribute("lvl") ? parseInt(pPr.getAttribute("lvl"), 10) : 0;
+              var numerote = pPr && balises(pPr, "buAutoNum").length > 0;
+              var sansPuce = pPr && balises(pPr, "buNone").length > 0;
+              textes.push({ texte: t, niveau: niveau, numerote: numerote, sansPuce: sansPuce });
+            });
+            if(!textes.length) continue;
+
+            if(estTitre && !titreDiapo){
+              titreDiapo = textes.map(function(x){ return x.texte; }).join(" ");
+              continue;
+            }
+            textes.forEach(function(x){
+              var indent = "  ".repeat(x.niveau);
+              if(x.sansPuce && x.niveau === 0){
+                lignes.push(echapper(x.texte));
+              } else {
+                lignes.push(indent + (x.numerote ? "1. " : "- ") + echapper(x.texte));
+              }
+            });
+            lignes.push("");
+
+          } else if(local === "graphicFrame"){
+            // Tableau
+            var tbl = balises(forme, "tbl")[0];
+            if(!tbl) continue;
+            var rangs = balises(tbl, "tr");
+            var matrice = rangs.map(function(tr){
+              return balises(tr, "tc").map(function(tc){
+                return nettoyer(balises(tc, "t").map(function(x){ return x.textContent; }).join(" ")).replace(/\|/g, "\\|");
+              });
+            });
+            if(matrice.length){
+              var cols = Math.max.apply(null, matrice.map(function(r){ return r.length; }));
+              var entete = matrice[0];
+              while(entete.length < cols){ entete.push(""); }
+              lignes.push("| " + entete.join(" | ") + " |");
+              lignes.push("|" + Array(cols + 1).join(" --- |"));
+              for(var r2=1; r2<matrice.length; r2++){
+                var rr = matrice[r2].slice();
+                while(rr.length < cols){ rr.push(""); }
+                lignes.push("| " + rr.join(" | ") + " |");
+              }
+              lignes.push("");
+            }
+
+          } else if(local === "pic" && opts.images){
+            var embed = balises(forme, "blip")[0];
+            var rid = embed ? (embed.getAttribute("r:embed") || embed.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "embed")) : null;
+            if(!rid || !rels[rid]) continue;
+            var cible = rels[rid].replace(/^\.\.\//, "ppt/");
+            if(!zip.file(cible)) continue;
+            var extI = cible.split(".").pop().toLowerCase();
+            if(["png","jpg","jpeg","gif","bmp","webp","svg"].indexOf(extI) === -1) continue;
+            var nomImg;
+            if(imgVues[cible]){
+              nomImg = imgVues[cible];
+            } else {
+              nomImg = racine + "-d" + numero + "-img" + (images.length + 1) + "." + (extI === "jpeg" ? "jpg" : extI);
+              var b64i = await zip.file(cible).async("base64");
+              images.push({ nom: nomImg, b64: b64i });
+              imgVues[cible] = nomImg;
+            }
+            lignes.push("![Diapositive " + numero + "](images/" + nomImg + ")");
+            lignes.push("");
+          }
+        }
+      }
+
+      // Notes du presentateur
+      var noteTxt = "";
+      if(opts.notes){
+        var notePath = "ppt/notesSlides/notesSlide" + diapos[d].match(/slide(\d+)\.xml/)[1] + ".xml";
+        if(zip.file(notePath)){
+          var nXml = await zip.file(notePath).async("string");
+          var nDoc = lireXml(nXml);
+          var nParas = balises(nDoc, "p").map(function(p){
+            return nettoyer(balises(p, "t").map(function(x){ return x.textContent; }).join(""));
+          }).filter(function(t){ return t && !/^\d+$/.test(t); });
+          if(nParas.length){
+            noteTxt = "\n> **Notes** " + nParas.join("\n> ") + "\n";
+          }
+        }
+      }
+
+      var enTete = titreDiapo ? titreDiapo : "Diapositive " + numero;
+      if(opts.numeroter){
+        enTete = numero + ". " + enTete;
+      }
+      if(numero === 1 && titreDiapo && !titrePremier){ titrePremier = titreDiapo; }
+
+      var bloc = "## " + enTete + "\n\n" + lignes.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+      if(noteTxt){ bloc += "\n" + noteTxt; }
+      blocs.push(bloc.trim());
+    }
+
+    var md = "# " + (titrePremier || base(f.nom)) + "\n\n" + blocs.join("\n\n---\n\n") + "\n";
+    if(opts.yaml){ md = enteteYaml(f, titrePremier) + md; }
+    return { md: md, images: images, avertissements: 0 };
+  }
+
+  /* ================= Ecriture ================= */
+  function b64versBlob(b64, type){
+    var bin = atob(b64);
+    var arr = new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++){ arr[i] = bin.charCodeAt(i); }
+    return new Blob([arr], { type: type || "application/octet-stream" });
+  }
+
+  async function ecrireDansDossier(res, opts){
+    var sortie = await etat.dossier.getDirectoryHandle("output", { create: true });
+    var dossierImages = null;
+    for(var i=0;i<res.length;i++){
+      var r = res[i];
+      var fh = await sortie.getFileHandle(base(r.nom) + ".md", { create: true });
+      var w = await fh.createWritable();
+      await w.write(r.md);
+      await w.close();
+      if(opts.images && r.images.length){
+        if(!dossierImages){
+          dossierImages = await sortie.getDirectoryHandle("images", { create: true });
+        }
+        for(var k=0;k<r.images.length;k++){
+          var im = r.images[k];
+          var ifh = await dossierImages.getFileHandle(im.nom, { create: true });
+          var iw = await ifh.createWritable();
+          await iw.write(b64versBlob(im.b64));
+          await iw.close();
+        }
+      }
+    }
+  }
+
+  function telecharger(blob, nom){
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = nom;
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1500);
+  }
+
+  /* ================= Lancement ================= */
+  $("btnConvertir").addEventListener("click", async function(){
+    var opts = {
+      images: $("optImages").checked,
+      notes: $("optNotes").checked,
+      yaml: $("optYaml").checked,
+      numeroter: $("optTitreDiapo").checked
+    };
+    var aFaire = etat.fichiers.filter(function(f){ return f.choisi; });
+    if(!aFaire.length) return;
+
+    $("btnConvertir").disabled = true;
+    $("btnZip").disabled = true;
+    $("bilan").classList.remove("montre");
+    $("journal").textContent = "En attente.";
+    etat.resultats = [];
+    log("Conversion de " + aFaire.length + " fichier(s).", "info");
+
+    var reussites = 0, echecs = 0, totalImages = 0;
+
+    for(var i=0;i<etat.fichiers.length;i++){
+      var f = etat.fichiers[i];
+      if(!f.choisi){ statut(i, "ignore"); continue; }
+      statut(i, "en cours", "encours");
+      try{
+        var blob = f.file ? f.file : await f.handle.getFile();
+        var out = f.type === "docx"
+          ? await convertirDocx(f, blob, opts)
+          : await convertirPptx(f, blob, opts);
+        f.md = out.md; f.images = out.images;
+        etat.resultats.push({ nom: f.nom, md: out.md, images: out.images });
+        totalImages += out.images.length;
+        reussites++;
+        var suff = out.images.length ? " (" + out.images.length + " image(s))" : "";
+        statut(i, "converti", "ok");
+        log("OK  " + f.nom + " -> " + base(f.nom) + ".md" + suff, "ok");
+        if(out.avertissements){
+          log("    " + out.avertissements + " element(s) de mise en forme simplifie(s).", "info");
+        }
+      }catch(err){
+        echecs++;
+        statut(i, "echec", "ko");
+        log("ERR " + f.nom + " : " + (err && err.message ? err.message : err), "ko");
+      }
+      $("jauge").style.width = Math.round(((i+1) / etat.fichiers.length) * 100) + "%";
+    }
+    $("jauge").style.width = "100%";
+
+    // Ecriture
+    var lieu = "";
+    if(etat.dossier && etat.resultats.length){
+      try{
+        await ecrireDansDossier(etat.resultats, opts);
+        lieu = "Fichiers ecrits dans " + etat.dossier.name + "/output.";
+        log(lieu, "ok");
+      }catch(err){
+        lieu = "Ecriture impossible dans le dossier. Utilisez le bouton Telecharger un zip.";
+        log("ERR " + err.message, "ko");
+      }
+    } else if(etat.resultats.length){
+      etat.resultats.forEach(function(r){
+        telecharger(new Blob([r.md], { type: "text/markdown;charset=utf-8" }), base(r.nom) + ".md");
+      });
+      lieu = "Les .md ont ete telecharges (ce navigateur n'autorise pas l'ecriture directe dans un dossier).";
+      log(lieu, "info");
+    }
+
+    var b = $("bilan");
+    b.innerHTML = "<strong>" + reussites + " fichier(s) convertis, " + echecs + " echec(s)</strong>" +
+                  (totalImages ? totalImages + " image(s) extraite(s). " : "") + lieu;
+    b.classList.add("montre");
+
+    $("btnConvertir").disabled = false;
+    $("btnZip").disabled = etat.resultats.length === 0;
+    if(etat.resultats.length){
+      activerEtape("etape5", true);
+      dessinerApercu();
+    }
+  });
+
+  /* ================= Zip ================= */
+  $("btnZip").addEventListener("click", async function(){
+    var zip = new JSZip();
+    var dossier = zip.folder("output");
+    var img = null;
+    etat.resultats.forEach(function(r){
+      dossier.file(base(r.nom) + ".md", r.md);
+      if(r.images.length){
+        if(!img){ img = dossier.folder("images"); }
+        r.images.forEach(function(im){ img.file(im.nom, im.b64, { base64: true }); });
+      }
+    });
+    var blob = await zip.generateAsync({ type: "blob" });
+    telecharger(blob, "markdown-output.zip");
+    log("Archive markdown-output.zip telechargee.", "ok");
+  });
+
+  /* ================= Apercu ================= */
+  function dessinerApercu(){
+    var l = $("apercuListe");
+    l.innerHTML = "";
+    etat.resultats.forEach(function(r, i){
+      var b = document.createElement("button");
+      b.textContent = base(r.nom) + ".md";
+      b.title = base(r.nom) + ".md";
+      if(i === 0){ b.classList.add("actif"); }
+      b.addEventListener("click", function(){
+        Array.prototype.forEach.call(l.children, function(x){ x.classList.remove("actif"); });
+        b.classList.add("actif");
+        $("apercuTexte").textContent = r.md;
+        $("apercuTexte").scrollTop = 0;
+      });
+      l.appendChild(b);
+    });
+    $("apercuTexte").textContent = etat.resultats[0].md;
+  }
+
+  if(!apiDossier){
+    log("Ce navigateur n'autorise pas l'ecriture directe dans un dossier. Les .md seront telecharges.", "info");
+  }
+})();
+</script>
+</body>
+</html>
